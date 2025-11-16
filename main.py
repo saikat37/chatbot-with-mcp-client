@@ -3,58 +3,49 @@ from dotenv import load_dotenv
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_groq import ChatGroq
-from langchain.agents import create_agent  # ⬅️ v1-style agent
+from langchain.agents import create_agent
 
 load_dotenv()
 
-SERVERS = { 
+SERVERS = {
     "expense": {
-        "transport": "streamable_http",  # or "sse"
+        "transport": "streamable_http",
         "url": "https://expanse-tracker.fastmcp.app/mcp"
     }
 }
 
-
 async def main():
-    # 1️⃣ Connect to MCP servers and get tools
     client = MultiServerMCPClient(SERVERS)
-    tools = await client.get_tools()   # returns LangChain tools
+    tools = await client.get_tools()
     print("Available tools:", [t.name for t in tools])
 
-    # 2️⃣ Your Groq LLM
     llm = ChatGroq(
-        model="openai/gpt-oss-20b",  # or whichever Groq model you’re actually using
+        model="openai/gpt-oss-20b",  
         temperature=0,
     )
 
-    # 3️⃣ Create the agent (this is the v1 replacement for a ReAct agent)
     agent = create_agent(
         model=llm,
         tools=tools,
         system_prompt=(
-            "You are an AI assistant that helps the user with their expenses. "
-            "Whenever the user asks about expenses, budgets, or reports, "
-            "you MUST call the appropriate MCP expense tools and then explain the result."
+            "You are an AI assistant that must use MCP tools whenever relevant.\n"
+            "VALID tool names are: add_expense, list_expenses, summarize.\n"
+            "Do NOT rename or modify tool names.\n"
+            "For any expense-related question, call summarize.\n"
+            "ALWAYS produce valid JSON function arguments."
         ),
     )
-
-    # 4️⃣ Ask your question – agent will decide when/how to call tools
-    query = "what is my total expense in food and dining?"
 
     result = await agent.ainvoke(
         {
             "messages": [
-                {"role": "user", "content": query}
+                {"role": "user", "content": "What is my total expense in food and dining?"}
             ]
         }
     )
 
-    # 5️⃣ See whole agent state (for debugging)
     print("\nRaw agent result:\n", result)
-
-    # 6️⃣ Just final answer text
-    final_msg = result["messages"][-1]
-    print("\nFinal response:\n", final_msg.content)
+    print("\nFinal response:\n", result["messages"][-1].content)
 
 
 if __name__ == "__main__":
